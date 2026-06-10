@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-PLATFORMS = ["button", "device_tracker", "sensor", "switch"]
+PLATFORMS = ["binary_sensor", "button", "device_tracker", "sensor", "switch"]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

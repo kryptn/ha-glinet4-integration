@@ -103,6 +103,8 @@ class GLinetRouter:
         self._connected_devices: int = 0
         self._wifi_ifaces: dict[str, WifiInterface] = {}
         self._system_status: dict = {}
+        self._modem_status: dict = {}
+        self._has_modem: bool = False
         self._wireguard_clients: dict[str, WireGuardClient] = {}
         self._wireguard_connections: list[WireGuardClient] | None = None
         self._tailscale_config: dict = {}
@@ -146,6 +148,14 @@ class GLinetRouter:
         self._model = router_info[CONF_MODEL]
         self._sw_v = router_info["firmware_version"]
         self._factory_mac = router_info[CONF_MAC]
+
+        # Detect whether this model has a cellular modem so we only poll
+        # (and create modem entities) when one is present.
+        modem_status = await self._update_platform(self._api.modem_status)
+        modems = (modem_status or {}).get("modems") or []
+        self._has_modem = bool(modems)
+        if self._has_modem:
+            self._modem_status = modems[0]
 
         self._late_init_complete = True
 
@@ -222,6 +232,7 @@ class GLinetRouter:
     async def update_all(self, _: datetime | None = None) -> None:
         """Update all Gl-inet platforms."""
         await self.update_system_status()
+        await self.update_modem_status()
         await self.update_device_trackers()
         await self.update_wifi_ifaces_state()
         await self.update_wireguard_client_state()
@@ -230,6 +241,7 @@ class GLinetRouter:
     async def update_states(self, _: datetime | None = None) -> None:
         """Update platforms and states that aren't handled elsewhere."""
         await self.update_system_status()
+        await self.update_modem_status()
         await self.update_device_trackers()
         # If a user may have many switches, best to update in bulk
         await self.update_wifi_ifaces_state()
@@ -322,6 +334,16 @@ class GLinetRouter:
         # For now only the content of the `system` field seems of use
         if status:
             self._system_status = status.get("system", {})
+
+    async def update_modem_status(self) -> None:
+        """Update the cellular modem status from the API."""
+
+        if not self._has_modem:
+            return
+        status = await self._update_platform(self._api.modem_status)
+        if status:
+            modems = status.get("modems") or []
+            self._modem_status = modems[0] if modems else {}
 
     async def update_device_trackers(self) -> None:
         """Update the device trackers."""
@@ -570,6 +592,12 @@ class GLinetRouter:
         """Property for system status."""
 
         return self._system_status
+
+    @property
+    def modem_status(self) -> dict:
+        """Property for the first cellular modem's status."""
+
+        return self._modem_status
 
 
 @dataclass
